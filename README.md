@@ -1,30 +1,8 @@
 # qt6-hifps-nix
 
-Unlock high-refresh-rate (144 Hz / 240 Hz+) Qt 6 animations on NixOS **without rebuilding KDE Plasma or any Qt 6 applications**.
+By default, Qt 6 caps animations (smooth scrolling, KDE Breeze / QtWidgets transitions, Dolphin, etc.) to **~60 FPS**, even on 144 Hz / 240 Hz+ monitors.
 
-## Why?
-
-Qt 6's `QUnifiedTimer` (`src/corelib/animation/qabstractanimation.cpp`) still hardcodes:
-
-```cpp
-#define DEFAULT_TIMER_INTERVAL 16
-```
-
-That caps `QAbstractAnimation` / `QPropertyAnimation` / `QVariantAnimation` (used by QtWidgets, Breeze, Dolphin smooth scrolling, etc.) to **~62.5 FPS**, even on 144 Hz+ monitors.
-
-This flake patches only `qt6.qtbase` and substitutes it into your NixOS runtime closure via `system.replaceDependencies.replacements` (ABI-safe — only an integer constant in a `.cpp` file changes). Because the patch uses a pure `substituteInPlace` with no local file path references, your derivation hash matches the pre-built binary cache whenever your `nixpkgs` has the same `qt6.qtbase` inputs.
-
-## Pre-built Binary Cache
-
-GitHub Actions automatically tracks **`nixos-unstable`** and **`nixos-26.11`** (`x86_64-linux` and `aarch64-linux`) every 6 hours and pushes newly updated `qtbase` builds to Cachix for three presets:
-
-| `intervalMs` | Effective Tick Rate | Recommended For |
-| --- | --- | --- |
-| `6` *(default)* | ~166.7 Hz | 144 Hz / 165 Hz displays (avoids 7ms vs 6.94ms beat stutter) |
-| `4` | 250 Hz | 240 Hz displays |
-| `1` | 1000 Hz | Universal (any refresh rate; matches AUR `qt6-base-hifps`) |
-
-If your `nixpkgs` revision is not yet cached, Nix gracefully falls back to compiling only `qt6.qtbase` locally with matching ABI.
+This NixOS module unlocks high-FPS Qt 6 animations **without rebuilding KDE Plasma or any Qt 6 applications**, backed by an automatically updated Cachix binary cache.
 
 ## Usage
 
@@ -56,7 +34,21 @@ Add this flake to your `flake.nix`:
 }
 ```
 
-If you prefer configuring the Cachix substituter manually (or set `qt.hifps.binaryCache.enable = false;`):
+After running `nixos-rebuild switch`, log out and log back in (or reboot) so running Plasma/Qt processes load the new `libQt6Core.so.6`.
+
+## Pre-built Binary Cache
+
+GitHub Actions tracks **`nixos-unstable`** and **`nixos-26.11`** (`x86_64-linux` and `aarch64-linux`) every 6 hours and pushes updated `qtbase` builds to Cachix for three presets:
+
+| `intervalMs` | Effective Tick Rate | Recommended For |
+| --- | --- | --- |
+| `6` *(default)* | ~166.7 Hz | 144 Hz / 165 Hz displays (avoids 7ms vs 6.94ms beat stutter) |
+| `4` | 250 Hz | 240 Hz displays |
+| `1` | 1000 Hz | Universal (any refresh rate; matches AUR `qt6-base-hifps`) |
+
+If your `nixpkgs` revision is not yet cached, Nix falls back to compiling only `qt6.qtbase` locally with matching ABI.
+
+If you prefer configuring the Cachix substituter manually (with `qt.hifps.binaryCache.enable = false;`):
 
 ```nix
 nix.settings = {
@@ -67,4 +59,18 @@ nix.settings = {
 };
 ```
 
-> **Note:** `system.replaceDependencies` uses IFD (Import From Derivation), which is enabled by default on NixOS (`allow-import-from-derivation = true`). After `nixos-rebuild switch`, log out and log back in (or reboot) so running Qt/Plasma processes load the new `libQt6Core.so.6`.
+## How It Works
+
+Qt 6's `QUnifiedTimer` (`src/corelib/animation/qabstractanimation.cpp`) hardcodes:
+
+```cpp
+#define DEFAULT_TIMER_INTERVAL 16
+```
+
+This limits `QAbstractAnimation` / `QPropertyAnimation` / `QVariantAnimation` to roughly 62.5 ticks per second.
+
+1. **Minimal, ABI-safe patch:** Only `qt6.qtbase` is patched via `substituteInPlace`, replacing `16` with your chosen `intervalMs`. No headers, structs, or exported symbols change.
+2. **No mass rebuilds:** The module uses `system.replaceDependencies.replacements` to swap `qt6.qtbase` inside your NixOS runtime closure, preserving binary cache hits for all KDE/Qt packages.
+3. **Deterministic cache hits:** Because the override is pure Nix with no local `.patch` file references, your `qtbase` derivation hash matches the Cachix build whenever your `nixpkgs` has the same `qt6.qtbase` inputs.
+
+> **Note:** `system.replaceDependencies` uses IFD (Import From Derivation), which is enabled by default on NixOS (`allow-import-from-derivation = true`).
