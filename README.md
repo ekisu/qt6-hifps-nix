@@ -37,7 +37,7 @@ Add this flake to your `flake.nix`:
 On your **first** switch, pass the binary cache flags so Nix downloads the pre-built `qtbase` immediately instead of compiling it before `/etc/nix/nix.conf` is updated:
 
 ```bash
-sudo nixos-rebuild switch --flake .#myhost \
+sudo nixos-rebuild switch \
   --option extra-substituters https://qt6-hifps-nix.cachix.org \
   --option extra-trusted-public-keys qt6-hifps-nix.cachix.org-1:7rsxf+XdEbHxOlJgaArJiHSjn3RNSUqZVYUNxUo038E=
 ```
