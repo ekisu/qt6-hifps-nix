@@ -46,13 +46,8 @@ Add this flake to your `flake.nix`:
           qt.hifps = {
             enable = true;
             intervalMs = 6; # 6 (144Hz), 4 (240Hz), or 1 (universal)
+            # binaryCache.enable = true; # enabled by default (adds qt6-hifps-nix.cachix.org)
             # threadedRenderLoop = true; # optional: sets QSG_RENDER_LOOP=threaded
-          };
-
-          # Enable the binary cache (replace the public key once your Cachix cache is created)
-          nix.settings = {
-            substituters = [ "https://qt6-hifps-nix.cachix.org" ];
-            trusted-public-keys = [ "qt6-hifps-nix.cachix.org-1:<PUBLIC_KEY>" ];
           };
         }
       ];
@@ -61,11 +56,15 @@ Add this flake to your `flake.nix`:
 }
 ```
 
+If you prefer configuring the Cachix substituter manually (or set `qt.hifps.binaryCache.enable = false;`):
+
+```nix
+nix.settings = {
+  substituters = [ "https://qt6-hifps-nix.cachix.org" ];
+  trusted-public-keys = [
+    "qt6-hifps-nix.cachix.org-1:7rsxf+XdEbHxOlJgaArJiHSjn3RNSUqZVYUNxUo038E="
+  ];
+};
+```
+
 > **Note:** `system.replaceDependencies` uses IFD (Import From Derivation), which is enabled by default on NixOS (`allow-import-from-derivation = true`). After `nixos-rebuild switch`, log out and log back in (or reboot) so running Qt/Plasma processes load the new `libQt6Core.so.6`.
-
-## Cachix Setup (Repo Maintainer)
-
-1. Create a public cache named **`qt6-hifps-nix`** at <https://app.cachix.org/>.
-2. Add a write auth token as repository secret `CACHIX_AUTH_TOKEN` under **Settings → Secrets and variables → Actions**.
-3. Copy the cache's public key (`qt6-hifps-nix.cachix.org-1:...`) into this `README.md`.
-4. Trigger the **Update Binary Cache** workflow manually once (or wait for the next 6-hour cron run).

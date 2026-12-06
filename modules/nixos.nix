@@ -46,6 +46,15 @@ in
         scenes always prefer the vsync-synchronized threaded render loop.
       '';
     };
+
+    binaryCache.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        Automatically add https://qt6-hifps-nix.cachix.org and its signing public key
+        to nix.settings so pre-built qtbase packages are fetched instead of compiled locally.
+      '';
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -58,6 +67,13 @@ in
 
     environment.sessionVariables = lib.mkIf cfg.threadedRenderLoop {
       QSG_RENDER_LOOP = "threaded";
+    };
+
+    nix.settings = lib.mkIf cfg.binaryCache.enable {
+      substituters = [ "https://qt6-hifps-nix.cachix.org" ];
+      trusted-public-keys = [
+        "qt6-hifps-nix.cachix.org-1:7rsxf+XdEbHxOlJgaArJiHSjn3RNSUqZVYUNxUo038E="
+      ];
     };
   };
 }

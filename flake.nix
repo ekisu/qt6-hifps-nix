@@ -1,6 +1,13 @@
 {
   description = "High-FPS Qt 6 animations on NixOS via system.replaceDependencies with pre-built binary caches";
 
+  nixConfig = {
+    extra-substituters = [ "https://qt6-hifps-nix.cachix.org" ];
+    extra-trusted-public-keys = [
+      "qt6-hifps-nix.cachix.org-1:7rsxf+XdEbHxOlJgaArJiHSjn3RNSUqZVYUNxUo038E="
+    ];
+  };
+
   inputs = {
     nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
     nixpkgs-stable.url = "github:NixOS/nixpkgs/nixos-26.11";
