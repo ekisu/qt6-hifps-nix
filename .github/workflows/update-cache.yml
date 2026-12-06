@@ -1,0 +1,143 @@
+name: Update Binary Cache
+
+on:
+  schedule:
+    # Run every 6 hours to pick up nixpkgs-unstable and nixos-26.11 qtbase updates
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "flake.nix"
+      - "lib/**"
+      - "modules/**"
+      - ".github/workflows/update-cache.yml"
+
+concurrency:
+  group: update-cache
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  update-lock:
+    name: Update flake.lock
+    runs-on: ubuntu-latest
+    outputs:
+      ref: ${{ steps.commit.outputs.ref }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: DeterminateSystems/nix-installer-action@main
+
+      - name: Update flake inputs
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: nix flake update
+
+      - name: Commit updated flake.lock
+        id: commit
+        run: |
+          if ! git diff --quiet flake.lock; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add flake.lock
+            git commit -m "chore: update flake.lock"
+            git push
+          fi
+          echo "ref=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.target }} (${{ matrix.system }})
+    needs: update-lock
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # x86_64-linux (nixos-unstable)
+          - system: x86_64-linux
+            runner: ubuntu-latest
+            target: qtbase-unstable-6ms
+          - system: x86_64-linux
+            runner: ubuntu-latest
+            target: qtbase-unstable-4ms
+          - system: x86_64-linux
+            runner: ubuntu-latest
+            target: qtbase-unstable-1ms
+          # x86_64-linux (nixos-26.11 stable)
+          - system: x86_64-linux
+            runner: ubuntu-latest
+            target: qtbase-stable-6ms
+          - system: x86_64-linux
+            runner: ubuntu-latest
+            target: qtbase-stable-4ms
+          - system: x86_64-linux
+            runner: ubuntu-latest
+            target: qtbase-stable-1ms
+          # aarch64-linux (nixos-unstable)
+          - system: aarch64-linux
+            runner: ubuntu-24.04-arm
+            target: qtbase-unstable-6ms
+          - system: aarch64-linux
+            runner: ubuntu-24.04-arm
+            target: qtbase-unstable-4ms
+          - system: aarch64-linux
+            runner: ubuntu-24.04-arm
+            target: qtbase-unstable-1ms
+          # aarch64-linux (nixos-26.11 stable)
+          - system: aarch64-linux
+            runner: ubuntu-24.04-arm
+            target: qtbase-stable-6ms
+          - system: aarch64-linux
+            runner: ubuntu-24.04-arm
+            target: qtbase-stable-4ms
+          - system: aarch64-linux
+            runner: ubuntu-24.04-arm
+            target: qtbase-stable-1ms
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.update-lock.outputs.ref }}
+
+      - name: Check Cachix auth token
+        id: token-check
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+        run: |
+          if [ -n "$CACHIX_AUTH_TOKEN" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::CACHIX_AUTH_TOKEN secret is not configured yet; skipping build."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: DeterminateSystems/nix-installer-action@main
+        if: steps.token-check.outputs.configured == 'true'
+
+      - uses: cachix/cachix-action@v16
+        if: steps.token-check.outputs.configured == 'true'
+        with:
+          name: qt6-hifps-nix
+          authToken: "${{ secrets.CACHIX_AUTH_TOKEN }}"
+
+      - name: Check if already cached in Cachix
+        id: cache-check
+        if: steps.token-check.outputs.configured == 'true'
+        run: |
+          out_path="$(nix eval --raw ".#packages.${{ matrix.system }}.${{ matrix.target }}.outPath")"
+          echo "Target store path: $out_path"
+          if nix path-info --store https://qt6-hifps-nix.cachix.org "$out_path" >/dev/null 2>&1; then
+            echo "Already cached in Cachix — skipping build."
+            echo "hit=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Not in Cachix yet — building."
+            echo "hit=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build ${{ matrix.target }}
+        if: steps.token-check.outputs.configured == 'true' && steps.cache-check.outputs.hit != 'true'
+        run: |
+          nix build --print-build-logs --no-link ".#packages.${{ matrix.system }}.${{ matrix.target }}"
