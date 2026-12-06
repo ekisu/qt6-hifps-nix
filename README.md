@@ -34,7 +34,15 @@ Add this flake to your `flake.nix`:
 }
 ```
 
-After running `nixos-rebuild switch`, log out and log back in (or reboot) so running Plasma/Qt processes load the new `libQt6Core.so.6`.
+On your **first** switch, pass the binary cache flags so Nix downloads the pre-built `qtbase` immediately instead of compiling it before `/etc/nix/nix.conf` is updated:
+
+```bash
+sudo nixos-rebuild switch --flake .#myhost \
+  --option extra-substituters https://qt6-hifps-nix.cachix.org \
+  --option extra-trusted-public-keys qt6-hifps-nix.cachix.org-1:7rsxf+XdEbHxOlJgaArJiHSjn3RNSUqZVYUNxUo038E=
+```
+
+Subsequent `nixos-rebuild switch` runs use the cache automatically (configured by `qt.hifps.binaryCache.enable = true`). After switching, log out and log back in (or reboot) so running Plasma/Qt processes load the new `libQt6Core.so.6`.
 
 ## Pre-built Binary Cache
 
